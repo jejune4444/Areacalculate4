@@ -1,0 +1,2522 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Field Area Measure</title>
+  <style>
+    :root {
+      --header-bg: #5c4d26;
+      --header-dark: #45391b;
+      --accent-blue: #1d70d1;
+      --accent-green: #168a52;
+      --accent-amber: #d97706;
+      --accent-red: #dc2626;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.14);
+      --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.22);
+      --font-my: "Noto Sans Myanmar", "Padauk", "Myanmar Text", system-ui, -apple-system, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      overscroll-behavior-y: contain;
+      font-family: var(--font-my);
+      background: #e2e8f0;
+      color: var(--text-main);
+      user-select: none;
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    /* Top Header */
+    #top-bar {
+      position: relative;
+      z-index: 1200;
+      height: 54px;
+      background: var(--header-bg);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      box-shadow: var(--shadow-sm);
+      flex-shrink: 0;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .header-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+      border: none;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease;
+      pointer-events: auto;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.94);
+      background: rgba(255, 255, 255, 0.26);
+    }
+
+    /* Map Viewport */
+    #map-stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+      background: #dce5d5;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+
+    #map-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+
+    /* Live Area / Distance Pill at Top of Map */
+    #live-summary-pill {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 900;
+      background: rgba(15, 23, 42, 0.86);
+      color: #fff;
+      padding: 8px 12px;
+      border-radius: 12px;
+      font-size: 12px;
+      line-height: 1.45;
+      box-shadow: var(--shadow-sm);
+      max-width: calc(100% - 74px);
+      backdrop-filter: blur(6px);
+      display: none;
+      pointer-events: none;
+    }
+
+    #live-summary-pill.visible {
+      display: block;
+    }
+
+    #live-summary-pill .primary-val {
+      font-size: 14px;
+      font-weight: 700;
+      color: #86efac;
+    }
+
+    #live-summary-pill .sub-val {
+      color: #e2e8f0;
+      font-size: 11px;
+    }
+
+    /* GPS Status Banner */
+    #gps-toast {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1100;
+      background: rgba(15, 23, 42, 0.9);
+      color: #fff;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      box-shadow: var(--shadow-sm);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      white-space: nowrap;
+      max-width: 92%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #gps-toast.show {
+      opacity: 1;
+    }
+
+    /* Right Vertical Toolbar */
+    #right-controls {
+      position: absolute;
+      top: 12px;
+      right: 10px;
+      z-index: 1500;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      pointer-events: auto;
+    }
+
+    .map-fab {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      background: rgba(255, 255, 255, 0.96);
+      color: #1e293b;
+      box-shadow: var(--shadow-sm);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, color 0.15s ease;
+      pointer-events: auto;
+    }
+
+    .map-fab:active {
+      transform: scale(0.93);
+    }
+
+    .map-fab.active-blue {
+      background: var(--accent-blue);
+      color: #fff;
+      border-color: var(--accent-blue);
+    }
+
+    .map-fab.active-amber {
+      background: var(--accent-amber);
+      color: #fff;
+      border-color: var(--accent-amber);
+    }
+
+    .map-fab.active-green {
+      background: var(--accent-green);
+      color: #fff;
+      border-color: var(--accent-green);
+    }
+
+    .map-fab.ai-btn {
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      color: #fff;
+      border: none;
+      font-size: 13px;
+      gap: 2px;
+    }
+
+    /* Bottom-Left Scale Bar & DMS Readout */
+    #bottom-left-meta {
+      position: absolute;
+      bottom: 84px;
+      left: 10px;
+      z-index: 900;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      pointer-events: none;
+      transition: bottom 0.2s ease;
+    }
+
+    #bottom-left-meta.dock-expanded {
+      bottom: 215px;
+    }
+
+    .scale-box {
+      background: rgba(255, 255, 255, 0.9);
+      color: #0f172a;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+      width: fit-content;
+    }
+
+    .scale-bar-line {
+      height: 4px;
+      background: #0f172a;
+      border-left: 2px solid #0f172a;
+      border-right: 2px solid #0f172a;
+      display: inline-block;
+    }
+
+    #dms-readout {
+      background: rgba(15, 23, 42, 0.82);
+      color: #f8fafc;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      display: none;
+      width: fit-content;
+    }
+
+    #dms-readout.visible {
+      display: block;
+    }
+
+    /* Bottom Thumb-Friendly Dock */
+    #bottom-dock {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1400;
+      width: calc(100% - 20px);
+      max-width: 520px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    #dock-tools-row {
+      display: none;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.96);
+      padding: 8px 10px;
+      border-radius: 18px;
+      box-shadow: var(--shadow-md);
+      border: 1px solid var(--border);
+      pointer-events: auto;
+    }
+
+    #dock-tools-row.open {
+      display: flex;
+    }
+
+    .tool-pill {
+      height: 40px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #0f172a;
+      font-family: var(--font-my);
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    }
+
+    .tool-pill.active {
+      background: var(--accent-blue);
+      color: #fff;
+      border-color: var(--accent-blue);
+    }
+
+    /* Active Measurement Control Card (Bottom Positioned) */
+    #measure-panel {
+      display: none;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.98);
+      border-radius: 18px;
+      box-shadow: var(--shadow-md);
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      pointer-events: auto;
+    }
+
+    #measure-panel.active {
+      display: block;
+    }
+
+    .measure-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .mode-switch-group {
+      display: flex;
+      background: #f1f5f9;
+      padding: 3px;
+      border-radius: 10px;
+      gap: 3px;
+      flex: 1;
+    }
+
+    .mode-btn {
+      flex: 1;
+      height: 34px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: #334155;
+      font-family: var(--font-my);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .mode-btn.active {
+      background: #fff;
+      color: var(--accent-blue);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+    }
+
+    .collapse-panel-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #334155;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    #measure-panel-body.collapsed {
+      display: none;
+    }
+
+    .gps-walk-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 12px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+
+    .gps-walk-bar.visible {
+      display: flex;
+    }
+
+    .capture-gps-btn {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 9px;
+      border: none;
+      background: var(--accent-blue);
+      color: #fff;
+      font-family: var(--font-my);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .auto-walk-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #1e3a8a;
+      cursor: pointer;
+    }
+
+    .action-btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1.25fr;
+      gap: 8px;
+    }
+
+    .act-btn {
+      height: 42px;
+      border-radius: 11px;
+      border: none;
+      font-family: var(--font-my);
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+
+    .act-undo {
+      background: #f1f5f9;
+      color: #1e293b;
+      border: 1px solid #cbd5e1;
+    }
+
+    .act-clear {
+      background: #fef2f2;
+      color: var(--accent-red);
+      border: 1px solid #fecaca;
+    }
+
+    .act-done {
+      background: var(--accent-green);
+      color: #fff;
+    }
+
+    #fab-main-toggle {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      border: none;
+      background: var(--header-bg);
+      color: #fff;
+      font-size: 26px;
+      font-weight: 700;
+      box-shadow: var(--shadow-md);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      pointer-events: auto;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    #fab-main-toggle:active {
+      transform: scale(0.93);
+    }
+
+    /* Drawers & Modals */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.48);
+      z-index: 2500;
+      display: none;
+    }
+
+    .backdrop.open {
+      display: block;
+    }
+
+    #side-drawer {
+      position: fixed;
+      top: 0;
+      left: -300px;
+      width: 286px;
+      max-width: 84vw;
+      height: 100%;
+      background: #fff;
+      z-index: 3000;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      transition: left 0.22s ease;
+    }
+
+    #side-drawer.open {
+      left: 0;
+    }
+
+    .drawer-header {
+      background: var(--header-bg);
+      color: #fff;
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .drawer-body {
+      padding: 12px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .drawer-item {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text-main);
+      font-family: var(--font-my);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .modal-card {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: calc(100% - 24px);
+      max-width: 460px;
+      max-height: 84vh;
+      background: #fff;
+      border-radius: 18px;
+      z-index: 9999;
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.35);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-card.open {
+      display: flex;
+    }
+
+    .modal-head {
+      padding: 12px 16px;
+      background: var(--header-bg);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 15px;
+    }
+
+    .modal-body {
+      padding: 14px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .input-field {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-family: var(--font-my);
+      font-size: 13px;
+      color: var(--text-main);
+    }
+
+    .primary-btn {
+      padding: 10px 14px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent-blue);
+      color: #fff;
+      font-family: var(--font-my);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .secondary-btn {
+      padding: 9px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      background: #f8fafc;
+      color: #1e293b;
+      font-family: var(--font-my);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .chat-log {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 260px;
+      overflow-y: auto;
+      padding: 8px;
+      background: #f8fafc;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .chat-msg {
+      padding: 9px 12px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+    }
+
+    .chat-msg.user {
+      background: #dbeafe;
+      color: #0f172a;
+      align-self: flex-end;
+      max-width: 88%;
+    }
+
+    .chat-msg.ai {
+      background: #fff;
+      color: #0f172a;
+      border: 1px solid #e2e8f0;
+      align-self: stretch;
+    }
+
+    .quick-prompts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .saved-row {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      background: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .saved-row-title {
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .saved-row-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .saved-row-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Top App Bar -->
+    <header id="top-bar">
+      <div class="header-left">
+        <button id="btn-open-drawer" class="icon-btn" aria-label="Menu">☰</button>
+        <div class="header-title">Field Area Measure</div>
+      </div>
+      <div class="header-right">
+        <button id="btn-open-saved" class="icon-btn" title="သိမ်းဆည်းထားသော တိုင်းတာမှုများ">☑</button>
+        <button id="btn-open-search" class="icon-btn" title="တည်နေရာရှာရန်">🔍</button>
+      </div>
+    </header>
+
+    <!-- Map Canvas Stage -->
+    <main id="map-stage">
+      <canvas id="map-canvas"></canvas>
+
+      <div id="gps-toast"></div>
+
+      <div id="live-summary-pill">
+        <div class="primary-val" id="summary-primary">0.00 ဧက</div>
+        <div class="sub-val" id="summary-secondary">0 m² • 0 ft²</div>
+      </div>
+
+      <!-- Right Floating Controls -->
+      <div id="right-controls">
+        <button id="btn-cycle-layer" class="map-fab" title="မြေပုံအမျိုးအစား ပြောင်းရန်">🛰️</button>
+        <button id="btn-locate-gps" class="map-fab active-blue" title="လက်ရှိ GPS တည်နေရာ">◎</button>
+        <button id="btn-fit-bounds" class="map-fab" title="တိုင်းတာထားသော နေရာသို့ ချိန်ညှိရန်">⤢</button>
+        <button id="btn-toggle-grid" class="map-fab" title="Lat/Lng Grid မျဉ်းကွက်">⊞</button>
+        <button id="btn-toggle-places-roads" class="map-fab active-amber" title="အထင်ကရနေရာများနှင့် လမ်းနာမည်များ">🏛️</button>
+        <button id="btn-zoom-in" class="map-fab" title="ချဲ့ရန်">+</button>
+        <button id="btn-zoom-out" class="map-fab" title="ချုံ့ရန်">−</button>
+        <button id="btn-ai-assistant" class="map-fab ai-btn" title="AI မြေတိုင်းအကူ">✨AI</button>
+      </div>
+
+      <!-- Scale & Live DMS -->
+      <div id="bottom-left-meta">
+        <div class="scale-box">
+          <span id="scale-bar-visual" class="scale-bar-line" style="width: 60px;"></span>
+          <span id="scale-label">100 m</span>
+        </div>
+        <div id="dms-readout">21°58'42.6"N 96°11'06.0"E</div>
+      </div>
+
+      <!-- Bottom Thumb-Friendly Dock -->
+      <div id="bottom-dock">
+        <div id="dock-tools-row">
+          <button class="tool-pill" data-tool="import">📥 Import</button>
+          <button class="tool-pill" data-tool="field">📐 Field</button>
+          <button class="tool-pill" data-tool="distance">📏 Distance</button>
+          <button class="tool-pill" data-tool="marker">📍 Marker</button>
+        </div>
+
+        <div id="measure-panel">
+          <div class="measure-top-row">
+            <div class="mode-switch-group">
+              <button id="mode-tap-btn" class="mode-btn active" type="button">မြေပုံထောက်ရန်</button>
+              <button id="mode-gps-btn" class="mode-btn" type="button">GPS လျှောက်တိုင်းရန်</button>
+            </div>
+            <button id="btn-collapse-measure" class="collapse-panel-btn" type="button" title="ကျုံ့/ချဲ့">▼</button>
+          </div>
+
+          <div id="measure-panel-body">
+            <div id="gps-walk-bar" class="gps-walk-bar">
+              <div>
+                <div id="gps-walk-status" style="font-weight:700;color:#1e3a8a;">GPS အဆင်သင့်</div>
+                <div id="gps-walk-coords" style="font-size:11px;color:#334155;">တည်နေရာ စောင့်ဆိုင်းနေသည်...</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <label class="auto-walk-toggle">
+                  <input id="chk-auto-walk" type="checkbox" />
+                  <span>Auto (3m)</span>
+                </label>
+                <button id="btn-capture-gps-point" class="capture-gps-btn" type="button">+ အမှတ်ယူမည်</button>
+              </div>
+            </div>
+
+            <div class="action-btn-row">
+              <button id="btn-measure-undo" class="act-btn act-undo" type="button">↶ Undo</button>
+              <button id="btn-measure-clear" class="act-btn act-clear" type="button">✕ Clear</button>
+              <button id="btn-measure-done" class="act-btn act-done" type="button">ပြီးပြီ ✓</button>
+            </div>
+          </div>
+        </div>
+
+        <button id="fab-main-toggle" type="button" aria-label="တိုင်းတာမှု ကိရိယာများ">+</button>
+      </div>
+    </main>
+
+    <!-- Backdrop -->
+    <div id="backdrop" class="backdrop"></div>
+
+    <!-- Side Drawer -->
+    <aside id="side-drawer">
+      <div class="drawer-header">
+        <span style="font-weight:700;">Field Area Measure</span>
+        <button id="btn-close-drawer" class="icon-btn" style="width:34px;height:34px;">✕</button>
+      </div>
+      <div class="drawer-body">
+        <button id="drawer-toggle-places-roads" class="drawer-item">
+          <span>🏛️ အထင်ကရနေရာနှင့် လမ်းနာမည်များ</span>
+          <span id="drawer-places-roads-state">ON</span>
+        </button>
+        <button id="drawer-toggle-grid" class="drawer-item">
+          <span>⊞ Lat/Lng Grid မျဉ်းကွက်</span>
+          <span id="drawer-grid-state">OFF</span>
+        </button>
+        <button id="drawer-cycle-layer" class="drawer-item">
+          <span>🛰️ မြေပုံအမျိုးအစား</span>
+          <span id="drawer-layer-state">Satellite</span>
+        </button>
+        <button id="drawer-open-ai" class="drawer-item">
+          <span>✨ AI မြေတိုင်းအကူ</span>
+          <span>ဖွင့်ရန်</span>
+        </button>
+        <button id="drawer-open-saved" class="drawer-item">
+          <span>☑ သိမ်းဆည်းထားသော စာရင်း</span>
+          <span id="drawer-saved-count">0</span>
+        </button>
+        <button id="drawer-clear-cache" class="drawer-item" style="color:#b91c1c;">
+          <span>🗑️ Cache ရှင်းလင်းရန်</span>
+          <span>Reset</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- AI Assistant Modal -->
+    <section id="ai-modal" class="modal-card" aria-modal="true" role="dialog">
+      <div class="modal-head">
+        <span>✨ AI မြေတိုင်းအကူ (AI Assistant)</span>
+        <button id="btn-close-ai" class="icon-btn" style="width:32px;height:32px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="quick-prompts">
+          <button class="secondary-btn ai-quick" data-prompt="လက်ရှိ မြေကွက် ဧရိယာနှင့် အနားပတ်လည်ကို တွက်ချက်ပြပါ">📐 ဧရိယာ တွက်ချက်ရန်</button>
+          <button class="secondary-btn ai-quick" data-prompt="အနီးအနားရှိ အထင်ကရနေရာများနှင့် လမ်းများအကြောင်း ဖော်ပြပါ">🏛️ အနီးအနား နေရာများ</button>
+          <button class="secondary-btn ai-quick" data-prompt="စိုက်ပျိုးရေးနှင့် မြေယာအသုံးပြုမှု အကြံပြုချက် ပေးပါ">🌾 စိုက်ပျိုးရေး အကြံပြုချက်</button>
+        </div>
+
+        <div id="ai-chat-log" class="chat-log">
+          <div class="chat-msg ai">မင်္ဂလာပါ! လက်ရှိ မြေကွက်တိုင်းတာမှု၊ ဧက/စတုရန်းမီတာ/စတုရန်းပေ တွက်ချက်မှု၊ အနီးအနား အထင်ကရနေရာ/လမ်းများနှင့် စိုက်ပျိုးရေးဆိုင်ရာ အကြံပြုချက်များကို မေးမြန်းနိုင်ပါသည်။</div>
+        </div>
+
+        <div style="display:flex;gap:6px;">
+          <input id="ai-input" class="input-field" type="text" placeholder="မေးခွန်း ရိုက်ထည့်ပါ..." />
+          <button id="btn-ai-send" class="primary-btn" type="button">ပို့မည်</button>
+        </div>
+
+        <details style="font-size:12px;color:#475569;">
+          <summary style="cursor:pointer;font-weight:700;">Gemini API Key (Optional - Live AI)</summary>
+          <div style="display:flex;gap:6px;margin-top:6px;">
+            <input id="gemini-api-key-input" class="input-field" type="password" placeholder="AIza..." />
+            <button id="btn-save-api-key" class="secondary-btn" type="button">သိမ်းမည်</button>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- Search Modal -->
+    <section id="search-modal" class="modal-card" role="dialog">
+      <div class="modal-head">
+        <span>🔍 နေရာ / ကိုဩဒိနိတ် ရှာဖွေရန်</span>
+        <button id="btn-close-search" class="icon-btn" style="width:32px;height:32px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <input id="search-query-input" class="input-field" type="text" placeholder="ဥပမာ - ရန်ကင်းတောင်, ပုသိမ်ကြီး, 21.9785, 96.1850" />
+        <button id="btn-run-search" class="primary-btn" type="button">ရှာဖွေသွားမည်</button>
+        <div id="search-results" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+    </section>
+
+    <!-- Import Modal -->
+    <section id="import-modal" class="modal-card" role="dialog">
+      <div class="modal-head">
+        <span>📥 Coordinates / GeoJSON Import</span>
+        <button id="btn-close-import" class="icon-btn" style="width:32px;height:32px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:12px;color:#475569;">
+          Lat,Lng စုံတွဲများ (တစ်ကြောင်းလျှင် တစ်ခု) သို့မဟုတ် GeoJSON Polygon/LineString ထည့်သွင်းပါ:
+        </div>
+        <textarea id="import-text-input" class="input-field" rows="5" placeholder="21.9790, 96.1840&#10;21.9790, 96.1865&#10;21.9772, 96.1865&#10;21.9772, 96.1840"></textarea>
+        <button id="btn-apply-import" class="primary-btn" type="button">မြေပုံပေါ်သို့ ထည့်သွင်းမည်</button>
+      </div>
+    </section>
+
+    <!-- Saved Items Modal -->
+    <section id="saved-modal" class="modal-card" role="dialog">
+      <div class="modal-head">
+        <span>☑ သိမ်းဆည်းထားသော တိုင်းတာမှုများ</span>
+        <button id="btn-close-saved" class="icon-btn" style="width:32px;height:32px;">✕</button>
+      </div>
+      <div id="saved-list-body" class="modal-body"></div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      const TILE_SIZE = 256;
+      const STORAGE_VIEW_KEY = "fam_last_view_v1";
+      const STORAGE_SAVED_KEY = "fam_saved_items_v1";
+      const STORAGE_API_KEY = "fam_gemini_key_v1";
+      const DB_NAME = "FieldMeasureCache";
+      const DB_STORE = "tiles";
+
+      const DEFAULT_VIEW = { lat: 21.9785, lng: 96.1850, zoom: 16 };
+
+      const state = {
+        lat: DEFAULT_VIEW.lat,
+        lng: DEFAULT_VIEW.lng,
+        zoom: DEFAULT_VIEW.zoom,
+        layer: "satellite", // satellite | street | parcel
+        showGrid: false,
+        showPlacesAndRoads: true,
+        dockOpen: false,
+        activeTool: null, // null | field | distance | marker
+        inputMode: "tap", // tap | gps
+        panelCollapsed: false,
+        points: [],
+        markers: [],
+        savedItems: [],
+        gps: {
+          watching: false,
+          follow: true,
+          centeredOnce: false,
+          autoWalk: false,
+          lat: null,
+          lng: null,
+          accuracy: null,
+          heading: null,
+          lastAutoPoint: null
+        },
+        draggingVertexIndex: null,
+        panning: false,
+        panStartX: 0,
+        panStartY: 0,
+        panStartLat: 0,
+        panStartLng: 0,
+        pointerDownPos: null,
+        activePointers: new Map(),
+        pinchStartDist: null,
+        pinchStartZoom: null
+      };
+
+      const PLACES_AND_ROADS = [
+        { type: "place", kind: "ဘုရား/တောင်", name: "ရန်ကင်းတောင်", lat: 21.9865, lng: 96.1785 },
+        { type: "place", kind: "မြို့နယ်/ရပ်ကွက်", name: "ပုသိမ်ကြီး", lat: 21.9785, lng: 96.1850 },
+        { type: "place", kind: "အထင်ကရ", name: "မန္တလေးကျုံး", lat: 21.9935, lng: 96.0930 },
+        { type: "place", kind: "ကျေးရွာ/ရပ်ကွက်", name: "အောင်သာယာကျေးရွာ", lat: 21.9742, lng: 96.1912 },
+        { type: "place", kind: "ကျောင်း/ဘုန်းကြီးကျောင်း", name: "ဓမ္မရံသီကျောင်းတိုက်", lat: 21.9818, lng: 96.1812 },
+        { type: "place", kind: "ဈေး/ကုန်သွယ်", name: "ပုသိမ်ကြီးဈေး", lat: 21.9768, lng: 96.1832 },
+        { type: "road", kind: "အဓိကလမ်း", name: "မန္တလေး - မြစ်ကြီးနားလမ်းမ", lat: 21.9800, lng: 96.1865 },
+        { type: "road", kind: "လမ်းမ", name: "ပုသိမ်ကြီး - ရန်ကင်းတောင်လမ်း", lat: 21.9825, lng: 96.1820 },
+        { type: "road", kind: "ကျေးရွာချင်းဆက်လမ်း", name: "လယ်ကွင်းပတ်လမ်း", lat: 21.9755, lng: 96.1875 },
+        { type: "road", kind: "လမ်းသွယ်", name: "အောင်မင်္ဂလာလမ်း", lat: 21.9792, lng: 96.1805 }
+      ];
+
+      // DOM References
+      const canvas = document.getElementById("map-canvas");
+      const ctx = canvas.getContext("2d");
+      const mapStage = document.getElementById("map-stage");
+      const gpsToast = document.getElementById("gps-toast");
+      const liveSummaryPill = document.getElementById("live-summary-pill");
+      const summaryPrimary = document.getElementById("summary-primary");
+      const summarySecondary = document.getElementById("summary-secondary");
+      const scaleBarVisual = document.getElementById("scale-bar-visual");
+      const scaleLabel = document.getElementById("scale-label");
+      const dmsReadout = document.getElementById("dms-readout");
+      const dockToolsRow = document.getElementById("dock-tools-row");
+      const fabMainToggle = document.getElementById("fab-main-toggle");
+      const measurePanel = document.getElementById("measure-panel");
+      const measurePanelBody = document.getElementById("measure-panel-body");
+      const gpsWalkBar = document.getElementById("gps-walk-bar");
+      const gpsWalkStatus = document.getElementById("gps-walk-status");
+      const gpsWalkCoords = document.getElementById("gps-walk-coords");
+      const bottomLeftMeta = document.getElementById("bottom-left-meta");
+
+      // Prevent touch pull-to-refresh at document level on touchmove
+      document.addEventListener(
+        "touchmove",
+        (e) => {
+          if (e.target === canvas || mapStage.contains(e.target)) {
+            if (e.touches.length >= 1) {
+              e.preventDefault();
+            }
+          }
+        },
+        { passive: false }
+      );
+
+      // IndexedDB Tile Cache
+      let dbPromise = null;
+      const memoryTileCache = new Map();
+      const pendingTileFetches = new Set();
+
+      function openTileDB() {
+        if (dbPromise) return dbPromise;
+        dbPromise = new Promise((resolve) => {
+          if (!("indexedDB" in window)) return resolve(null);
+          const req = indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(DB_STORE)) {
+              db.createObjectStore(DB_STORE);
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        });
+        return dbPromise;
+      }
+
+      async function getCachedTileBlob(key) {
+        const db = await openTileDB();
+        if (!db) return null;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(DB_STORE, "readonly");
+            const store = tx.objectStore(DB_STORE);
+            const req = store.get(key);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          } catch {
+            resolve(null);
+          }
+        });
+      }
+
+      async function putCachedTileBlob(key, blob) {
+        const db = await openTileDB();
+        if (!db) return;
+        try {
+          const tx = db.transaction(DB_STORE, "readwrite");
+          tx.objectStore(DB_STORE).put(blob, key);
+        } catch {
+          // Ignore quota/storage errors
+        }
+      }
+
+      // Toast helper
+      let toastTimer = null;
+      function showToast(msg, duration = 2400) {
+        gpsToast.textContent = msg;
+        gpsToast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          gpsToast.classList.remove("show");
+        }, duration);
+      }
+
+      // Web Mercator Math
+      function latLngToWorld(lat, lng, zoom) {
+        const clampedLat = Math.max(-85.05112878, Math.min(85.05112878, lat));
+        const scale = TILE_SIZE * Math.pow(2, zoom);
+        const x = ((lng + 180) / 360) * scale;
+        const sinLat = Math.sin((clampedLat * Math.PI) / 180);
+        const y = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * scale;
+        return { x, y };
+      }
+
+      function worldToLatLng(x, y, zoom) {
+        const scale = TILE_SIZE * Math.pow(2, zoom);
+        const lng = (x / scale) * 360 - 180;
+        const n = Math.PI - (2 * Math.PI * y) / scale;
+        const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+        return { lat, lng };
+      }
+
+      function latLngToScreen(lat, lng) {
+        const centerWorld = latLngToWorld(state.lat, state.lng, state.zoom);
+        const ptWorld = latLngToWorld(lat, lng, state.zoom);
+        return {
+          x: canvas.width / 2 + (ptWorld.x - centerWorld.x),
+          y: canvas.height / 2 + (ptWorld.y - centerWorld.y)
+        };
+      }
+
+      function screenToLatLng(sx, sy) {
+        const centerWorld = latLngToWorld(state.lat, state.lng, state.zoom);
+        const wx = centerWorld.x + (sx - canvas.width / 2);
+        const wy = centerWorld.y + (sy - canvas.height / 2);
+        return worldToLatLng(wx, wy, state.zoom);
+      }
+
+      function metersPerPixel(lat, zoom) {
+        return (156543.03392 * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, zoom);
+      }
+
+      function haversineMeters(a, b) {
+        const R = 6371000;
+        const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+        const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+        const lat1 = (a.lat * Math.PI) / 180;
+        const lat2 = (b.lat * Math.PI) / 180;
+        const h =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+      }
+
+      function computePolygonAreaSqMeters(pts) {
+        if (!pts || pts.length < 3) return 0;
+        const refLat = pts.reduce((s, p) => s + p.lat, 0) / pts.length;
+        const mPerDegLat = 111132.92 - 559.82 * Math.cos(2 * (refLat * Math.PI) / 180);
+        const mPerDegLng = 111412.84 * Math.cos((refLat * Math.PI) / 180);
+
+        const coords = pts.map((p) => ({
+          x: (p.lng - pts[0].lng) * mPerDegLng,
+          y: (p.lat - pts[0].lat) * mPerDegLat
+        }));
+
+        let sum = 0;
+        for (let i = 0; i < coords.length; i++) {
+          const next = coords[(i + 1) % coords.length];
+          sum += coords[i].x * next.y - next.x * coords[i].y;
+        }
+        return Math.abs(sum) / 2;
+      }
+
+      function computePolylineMeters(pts) {
+        if (!pts || pts.length < 2) return 0;
+        let total = 0;
+        for (let i = 0; i < pts.length - 1; i++) {
+          total += haversineMeters(pts[i], pts[i + 1]);
+        }
+        return total;
+      }
+
+      function formatDMS(lat, lng) {
+        const toDMS = (val, posHemi, negHemi) => {
+          const hemi = val >= 0 ? posHemi : negHemi;
+          const abs = Math.abs(val);
+          const deg = Math.floor(abs);
+          const minFloat = (abs - deg) * 60;
+          const min = Math.floor(minFloat);
+          const sec = ((minFloat - min) * 60).toFixed(1);
+          return `${deg}°${String(min).padStart(2, "0")}'${String(sec).padStart(4, "0")}"${hemi}`;
+        };
+        return `${toDMS(lat, "N", "S")} ${toDMS(lng, "E", "W")}`;
+      }
+
+      function mulberry32(seed) {
+        return function () {
+          let t = (seed += 0x6d2b79f5);
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function drawProceduralTile(tCtx, z, x, y, mode) {
+        const seed = ((z * 73856093) ^ (x * 19349663) ^ (y * 83492791)) >>> 0;
+        const rand = mulberry32(seed);
+
+        if (mode === "satellite") {
+          tCtx.fillStyle = "#5f7349";
+          tCtx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
+
+          const rows = 4;
+          const cols = 4;
+          const cellW = TILE_SIZE / cols;
+          const cellH = TILE_SIZE / rows;
+          const tones = ["#687d4f", "#586c43", "#738856", "#61754a", "#7d8f5c"];
+
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const jitterX = (rand() - 0.5) * 10;
+              const jitterY = (rand() - 0.5) * 10;
+              tCtx.fillStyle = tones[Math.floor(rand() * tones.length)];
+              tCtx.beginPath();
+              tCtx.rect(
+                c * cellW + 2 + jitterX * 0.3,
+                r * cellH + 2 + jitterY * 0.3,
+                cellW - 4,
+                cellH - 4
+              );
+              tCtx.fill();
+
+              tCtx.strokeStyle = "rgba(218, 226, 185, 0.35)";
+              tCtx.lineWidth = 1.2;
+              tCtx.stroke();
+            }
+          }
+
+          tCtx.strokeStyle = "rgba(226, 214, 178, 0.52)";
+          tCtx.lineWidth = 3;
+          tCtx.beginPath();
+          const roadY = 40 + rand() * 170;
+          tCtx.moveTo(0, roadY);
+          tCtx.bezierCurveTo(85, roadY + (rand() - 0.5) * 45, 170, roadY + (rand() - 0.5) * 45, TILE_SIZE, roadY + (rand() - 0.5) * 30);
+          tCtx.stroke();
+        } else if (mode === "street") {
+          tCtx.fillStyle = "#f4f1ea";
+          tCtx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
+
+          tCtx.fillStyle = "#dcead5";
+          for (let i = 0; i < 5; i++) {
+            tCtx.fillRect(14 + rand() * 180, 14 + rand() * 180, 42 + rand() * 35, 36 + rand() * 30);
+          }
+
+          tCtx.strokeStyle = "#ffffff";
+          tCtx.lineWidth = 5;
+          tCtx.beginPath();
+          tCtx.moveTo(0, 88);
+          tCtx.lineTo(TILE_SIZE, 96);
+          tCtx.moveTo(124, 0);
+          tCtx.lineTo(132, TILE_SIZE);
+          tCtx.stroke();
+
+          tCtx.strokeStyle = "#cbd5e1";
+          tCtx.lineWidth = 1;
+          tCtx.stroke();
+        } else {
+          tCtx.fillStyle = "#eef2f6";
+          tCtx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
+          tCtx.strokeStyle = "rgba(15, 23, 42, 0.14)";
+          tCtx.lineWidth = 1;
+          for (let g = 0; g <= TILE_SIZE; g += 64) {
+            tCtx.beginPath();
+            tCtx.moveTo(g, 0);
+            tCtx.lineTo(g, TILE_SIZE);
+            tCtx.stroke();
+
+            tCtx.beginPath();
+            tCtx.moveTo(0, g);
+            tCtx.lineTo(TILE_SIZE, g);
+            tCtx.stroke();
+          }
+        }
+      }
+
+      function getTileUrl(mode, z, x, y) {
+        if (mode === "satellite") {
+          return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+        }
+        if (mode === "street") {
+          return `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+        }
+        return null;
+      }
+
+      function createProceduralTileCanvas(mode, z, x, y) {
+        const c = document.createElement("canvas");
+        c.width = TILE_SIZE;
+        c.height = TILE_SIZE;
+        drawProceduralTile(c.getContext("2d"), z, x, y, mode);
+        return c;
+      }
+
+      async function requestTile(mode, z, x, y) {
+        const numTiles = Math.pow(2, z);
+        const wrappedX = ((x % numTiles) + numTiles) % numTiles;
+        if (y < 0 || y >= numTiles) return null;
+
+        const key = `${mode}_${z}_${wrappedX}_${y}`;
+        if (memoryTileCache.has(key)) {
+          return memoryTileCache.get(key);
+        }
+
+        const fallbackCanvas = createProceduralTileCanvas(mode, z, wrappedX, y);
+        memoryTileCache.set(key, fallbackCanvas);
+
+        const cachedBlob = await getCachedTileBlob(key);
+        if (cachedBlob) {
+          try {
+            const bitmap = await createImageBitmap(cachedBlob);
+            memoryTileCache.set(key, bitmap);
+            scheduleRender();
+            return bitmap;
+          } catch {}
+        }
+
+        const url = getTileUrl(mode, z, wrappedX, y);
+        if (!url || pendingTileFetches.has(key) || navigator.onLine === false) {
+          return fallbackCanvas;
+        }
+
+        pendingTileFetches.add(key);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 2800);
+
+        fetch(url, { signal: controller.signal, mode: "cors" })
+          .then((res) => {
+            clearTimeout(timer);
+            if (!res.ok) throw new Error("Tile HTTP error");
+            return res.blob();
+          })
+          .then(async (blob) => {
+            if (!blob || !blob.type.startsWith("image/")) return;
+            await putCachedTileBlob(key, blob);
+            try {
+              const bitmap = await createImageBitmap(blob);
+              memoryTileCache.set(key, bitmap);
+              scheduleRender();
+            } catch {}
+          })
+          .catch(() => {
+            clearTimeout(timer);
+          })
+          .finally(() => {
+            pendingTileFetches.delete(key);
+          });
+
+        return fallbackCanvas;
+      }
+
+      let renderScheduled = false;
+      function scheduleRender() {
+        if (renderScheduled) return;
+        renderScheduled = true;
+        requestAnimationFrame(() => {
+          renderScheduled = false;
+          renderMap();
+        });
+      }
+
+      function renderMap() {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = mapStage.getBoundingClientRect();
+        const targetW = Math.max(1, Math.floor(rect.width * dpr));
+        const targetH = Math.max(1, Math.floor(rect.height * dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        const viewW = rect.width;
+        const viewH = rect.height;
+
+        ctx.fillStyle = "#dce5d5";
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        const zInt = Math.max(2, Math.min(19, Math.round(state.zoom)));
+        const zoomScaleFactor = Math.pow(2, state.zoom - zInt);
+
+        const centerWorldAtZ = latLngToWorld(state.lat, state.lng, zInt);
+        const topLeftWorldX = centerWorldAtZ.x - (viewW / 2) / zoomScaleFactor;
+        const topLeftWorldY = centerWorldAtZ.y - (viewH / 2) / zoomScaleFactor;
+        const bottomRightWorldX = centerWorldAtZ.x + (viewW / 2) / zoomScaleFactor;
+        const bottomRightWorldY = centerWorldAtZ.y + (viewH / 2) / zoomScaleFactor;
+
+        const minTileX = Math.floor(topLeftWorldX / TILE_SIZE);
+        const maxTileX = Math.floor(bottomRightWorldX / TILE_SIZE);
+        const minTileY = Math.floor(topLeftWorldY / TILE_SIZE);
+        const maxTileY = Math.floor(bottomRightWorldY / TILE_SIZE);
+
+        for (let ty = minTileY; ty <= maxTileY; ty++) {
+          for (let tx = minTileX; tx <= maxTileX; tx++) {
+            const tileDrawX = (tx * TILE_SIZE - topLeftWorldX) * zoomScaleFactor;
+            const tileDrawY = (ty * TILE_SIZE - topLeftWorldY) * zoomScaleFactor;
+            const tileDrawSize = TILE_SIZE * zoomScaleFactor + 0.6;
+
+            const wrappedX = (((tx % Math.pow(2, zInt)) + Math.pow(2, zInt)) % Math.pow(2, zInt));
+            const tileImg = memoryTileCache.get(`${state.layer}_${zInt}_${wrappedX}_${ty}`);
+            if (tileImg) {
+              ctx.drawImage(tileImg, tileDrawX, tileDrawY, tileDrawSize, tileDrawSize);
+            } else {
+              const proc = createProceduralTileCanvas(state.layer, zInt, tx, ty);
+              ctx.drawImage(proc, tileDrawX, tileDrawY, tileDrawSize, tileDrawSize);
+            }
+            requestTile(state.layer, zInt, tx, ty);
+          }
+        }
+
+        if (state.showGrid) {
+          drawLatLngGrid(ctx, viewW, viewH);
+        }
+
+        if (state.showPlacesAndRoads) {
+          drawPlacesAndRoads(ctx, viewW, viewH);
+        }
+
+        if (state.points.length > 0) {
+          drawMeasurementOverlay(ctx);
+        }
+
+        drawMarkersOverlay(ctx);
+
+        if (state.gps.lat !== null && state.gps.lng !== null) {
+          drawGpsLocation(ctx);
+        }
+
+        ctx.restore();
+
+        updateScaleBar(viewW);
+        updateLiveSummary();
+        saveViewState();
+      }
+
+      function drawLatLngGrid(c, viewW, viewH) {
+        const step = state.zoom >= 16 ? 0.0025 : state.zoom >= 14 ? 0.01 : 0.05;
+        const topLeft = screenToLatLng(0, 0);
+        const bottomRight = screenToLatLng(viewW, viewH);
+
+        const startLat = Math.floor(bottomRight.lat / step) * step;
+        const endLat = Math.ceil(topLeft.lat / step) * step;
+        const startLng = Math.floor(topLeft.lng / step) * step;
+        const endLng = Math.ceil(bottomRight.lng / step) * step;
+
+        c.save();
+        c.strokeStyle = "rgba(29, 112, 209, 0.55)";
+        c.lineWidth = 1;
+        c.font = "600 10px ui-monospace, monospace";
+        c.fillStyle = "#1d4ed8";
+
+        for (let lat = startLat; lat <= endLat; lat += step) {
+          const p = latLngToScreen(lat, state.lng);
+          c.beginPath();
+          c.moveTo(0, p.y);
+          c.lineTo(viewW, p.y);
+          c.stroke();
+
+          const hemi = lat >= 0 ? "n" : "s";
+          c.fillText(`${Math.abs(lat).toFixed(4)}${hemi}`, 6, p.y - 3);
+        }
+
+        for (let lng = startLng; lng <= endLng; lng += step) {
+          const p = latLngToScreen(state.lat, lng);
+          c.beginPath();
+          c.moveTo(p.x, 0);
+          c.lineTo(p.x, viewH);
+          c.stroke();
+
+          const hemi = lng >= 0 ? "e" : "w";
+          c.save();
+          c.translate(p.x + 11, viewH - 12);
+          c.rotate(-Math.PI / 2);
+          c.fillText(`${Math.abs(lng).toFixed(4)}${hemi}`, 0, 0);
+          c.restore();
+        }
+        c.restore();
+
+        dmsReadout.textContent = formatDMS(state.lat, state.lng);
+        dmsReadout.classList.add("visible");
+      }
+
+      function drawPlacesAndRoads(c, viewW, viewH) {
+        c.save();
+        c.font = "700 11px " + getComputedStyle(document.body).fontFamily;
+
+        for (const item of PLACES_AND_ROADS) {
+          const pt = latLngToScreen(item.lat, item.lng);
+          if (pt.x < -80 || pt.x > viewW + 80 || pt.y < -40 || pt.y > viewH + 40) continue;
+
+          if (item.type === "road") {
+            c.fillStyle = "rgba(255, 251, 235, 0.94)";
+            c.strokeStyle = "#b45309";
+            c.lineWidth = 1.2;
+            const textW = c.measureText(item.name).width + 14;
+            roundRect(c, pt.x - textW / 2, pt.y - 10, textW, 20, 6);
+            c.fill();
+            c.stroke();
+
+            c.fillStyle = "#78350f";
+            c.textAlign = "center";
+            c.textBaseline = "middle";
+            c.fillText(item.name, pt.x, pt.y);
+          } else {
+            c.fillStyle = "#d97706";
+            c.beginPath();
+            c.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+            c.fill();
+            c.strokeStyle = "#fff";
+            c.lineWidth = 2;
+            c.stroke();
+
+            const textW = c.measureText(item.name).width + 14;
+            c.fillStyle = "rgba(15, 23, 42, 0.88)";
+            roundRect(c, pt.x - textW / 2, pt.y - 28, textW, 20, 7);
+            c.fill();
+
+            c.fillStyle = "#fff";
+            c.textAlign = "center";
+            c.textBaseline = "middle";
+            c.fillText(item.name, pt.x, pt.y - 18);
+          }
+        }
+        c.restore();
+      }
+
+      function drawMeasurementOverlay(c) {
+        const screenPts = state.points.map((p) => latLngToScreen(p.lat, p.lng));
+        const isField = state.activeTool === "field";
+
+        c.save();
+        if (screenPts.length >= 2) {
+          c.beginPath();
+          c.moveTo(screenPts[0].x, screenPts[0].y);
+          for (let i = 1; i < screenPts.length; i++) {
+            c.lineTo(screenPts[i].x, screenPts[i].y);
+          }
+          if (isField && screenPts.length >= 3) {
+            c.closePath();
+            c.fillStyle = "rgba(29, 112, 209, 0.24)";
+            c.fill();
+          }
+          c.strokeStyle = isField ? "#1d70d1" : "#168a52";
+          c.lineWidth = 3;
+          c.stroke();
+        }
+
+        const edgeCount = isField && screenPts.length >= 3 ? screenPts.length : screenPts.length - 1;
+        c.font = "700 11px sans-serif";
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+
+        for (let i = 0; i < edgeCount; i++) {
+          const a = state.points[i];
+          const b = state.points[(i + 1) % state.points.length];
+          const sa = screenPts[i];
+          const sb = screenPts[(i + 1) % screenPts.length];
+          const distM = haversineMeters(a, b);
+          const midX = (sa.x + sb.x) / 2;
+          const midY = (sa.y + sb.y) / 2;
+          const label = distM >= 1000 ? `${(distM / 1000).toFixed(2)} km` : `${distM.toFixed(1)} m`;
+
+          const tw = c.measureText(label).width + 10;
+          c.fillStyle = "rgba(15, 23, 42, 0.85)";
+          roundRect(c, midX - tw / 2, midY - 9, tw, 18, 5);
+          c.fill();
+          c.fillStyle = "#fff";
+          c.fillText(label, midX, midY);
+        }
+
+        screenPts.forEach((sp, idx) => {
+          c.beginPath();
+          c.arc(sp.x, sp.y, 7, 0, Math.PI * 2);
+          c.fillStyle = idx === 0 ? "#168a52" : "#ffffff";
+          c.fill();
+          c.lineWidth = 2.5;
+          c.strokeStyle = "#1d70d1";
+          c.stroke();
+        });
+
+        c.restore();
+      }
+
+      function drawMarkersOverlay(c) {
+        c.save();
+        for (const m of state.markers) {
+          const pt = latLngToScreen(m.lat, m.lng);
+          c.fillStyle = "#dc2626";
+          c.beginPath();
+          c.arc(pt.x, pt.y - 8, 8, 0, Math.PI * 2);
+          c.fill();
+          c.strokeStyle = "#fff";
+          c.lineWidth = 2;
+          c.stroke();
+
+          c.beginPath();
+          c.moveTo(pt.x - 5, pt.y - 2);
+          c.lineTo(pt.x + 5, pt.y - 2);
+          c.lineTo(pt.x, pt.y + 6);
+          c.closePath();
+          c.fill();
+
+          if (m.name) {
+            c.font = "700 11px " + getComputedStyle(document.body).fontFamily;
+            const tw = c.measureText(m.name).width + 12;
+            c.fillStyle = "rgba(15, 23, 42, 0.88)";
+            roundRect(c, pt.x - tw / 2, pt.y - 30, tw, 18, 6);
+            c.fill();
+            c.fillStyle = "#fff";
+            c.textAlign = "center";
+            c.textBaseline = "middle";
+            c.fillText(m.name, pt.x, pt.y - 21);
+          }
+        }
+        c.restore();
+      }
+
+      function drawGpsLocation(c) {
+        const pt = latLngToScreen(state.gps.lat, state.gps.lng);
+        const mpp = metersPerPixel(state.gps.lat, state.zoom);
+        const accPx = state.gps.accuracy ? Math.min(120, Math.max(10, state.gps.accuracy / mpp)) : 18;
+
+        c.save();
+        c.beginPath();
+        c.arc(pt.x, pt.y, accPx, 0, Math.PI * 2);
+        c.fillStyle = "rgba(29, 112, 209, 0.16)";
+        c.fill();
+        c.strokeStyle = "rgba(29, 112, 209, 0.45)";
+        c.lineWidth = 1.5;
+        c.stroke();
+
+        if (typeof state.gps.heading === "number" && !Number.isNaN(state.gps.heading)) {
+          const rad = ((state.gps.heading - 90) * Math.PI) / 180;
+          c.beginPath();
+          c.moveTo(pt.x, pt.y);
+          c.arc(pt.x, pt.y, 28, rad - 0.35, rad + 0.35);
+          c.closePath();
+          c.fillStyle = "rgba(29, 112, 209, 0.28)";
+          c.fill();
+        }
+
+        c.beginPath();
+        c.arc(pt.x, pt.y, 8, 0, Math.PI * 2);
+        c.fillStyle = "#1d70d1";
+        c.fill();
+        c.lineWidth = 2.5;
+        c.strokeStyle = "#ffffff";
+        c.stroke();
+        c.restore();
+      }
+
+      function roundRect(c, x, y, w, h, r) {
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.arcTo(x + w, y, x + w, y + h, r);
+        c.arcTo(x + w, y + h, x, y + h, r);
+        c.arcTo(x, y + h, x, y, r);
+        c.arcTo(x, y, x + w, y, r);
+        c.closePath();
+      }
+
+      function updateScaleBar(viewW) {
+        const mpp = metersPerPixel(state.lat, state.zoom);
+        const targetPx = 70;
+        const rawMeters = mpp * targetPx;
+        const niceSteps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+        let bestMeters = niceSteps[0];
+        for (const s of niceSteps) {
+          if (s <= rawMeters * 1.35) bestMeters = s;
+        }
+        const barPx = Math.max(24, Math.min(130, Math.round(bestMeters / mpp)));
+        scaleBarVisual.style.width = `${barPx}px`;
+        scaleLabel.textContent = bestMeters >= 1000 ? `${bestMeters / 1000} km` : `${bestMeters} m`;
+      }
+
+      function updateLiveSummary() {
+        if (state.activeTool === "field" && state.points.length >= 3) {
+          const sqM = computePolygonAreaSqMeters(state.points);
+          const acres = sqM / 4046.8564224;
+          const sqFt = sqM * 10.7639104;
+          const perimM = computePolylineMeters([...state.points, state.points[0]]);
+          summaryPrimary.textContent = `${acres.toFixed(3)} ဧက (Acres)`;
+          summarySecondary.textContent = `${sqM.toFixed(1)} m² • ${sqFt.toFixed(0)} ft² • ပတ်လည် ${perimM.toFixed(1)} m`;
+          liveSummaryPill.classList.add("visible");
+        } else if (state.activeTool === "distance" && state.points.length >= 2) {
+          const distM = computePolylineMeters(state.points);
+          const distFt = distM * 3.2808399;
+          summaryPrimary.textContent = distM >= 1000 ? `${(distM / 1000).toFixed(3)} km` : `${distM.toFixed(1)} m`;
+          summarySecondary.textContent = `${distFt.toFixed(1)} ft • အမှတ် ${state.points.length} ခု`;
+          liveSummaryPill.classList.add("visible");
+        } else {
+          liveSummaryPill.classList.remove("visible");
+        }
+      }
+
+      let gpsWatchId = null;
+
+      function startGpsTracking(centerImmediately = true) {
+        if (!("geolocation" in navigator)) {
+          showToast("ဤစက်တွင် GPS မရရှိနိုင်ပါ");
+          return;
+        }
+
+        if (centerImmediately) {
+          state.gps.follow = true;
+        }
+
+        const gpsBtn = document.getElementById("btn-locate-gps");
+        gpsBtn.classList.add("active-blue");
+        gpsWalkStatus.textContent = "GPS တည်နေရာ ရှာဖွေနေသည်...";
+
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const shouldCenter = centerImmediately || !state.gps.centeredOnce;
+            handleGpsPosition(pos, shouldCenter);
+          },
+          () => {},
+          { enableHighAccuracy: true, timeout: 8000, maximumAge: 2000 }
+        );
+
+        if (gpsWatchId === null) {
+          gpsWatchId = navigator.geolocation.watchPosition(
+            (pos) => {
+              const shouldCenter = !state.gps.centeredOnce || state.gps.follow;
+              handleGpsPosition(pos, shouldCenter);
+            },
+            (err) => {
+              const msg =
+                err.code === 1
+                  ? "GPS ခွင့်ပြုချက် ပိတ်ထားပါသည်"
+                  : "GPS အချက်ပြမှု ရှာမတွေ့သေးပါ";
+              gpsWalkStatus.textContent = msg;
+            },
+            { enableHighAccuracy: true, timeout: 12000, maximumAge: 1000 }
+          );
+        }
+      }
+
+      function handleGpsPosition(pos, forceCenter) {
+        const { latitude, longitude, accuracy, heading } = pos.coords;
+        state.gps.lat = latitude;
+        state.gps.lng = longitude;
+        state.gps.accuracy = accuracy;
+        state.gps.heading = heading;
+        state.gps.watching = true;
+
+        gpsWalkStatus.textContent = `GPS တိကျမှု: ±${Math.round(accuracy || 0)} m`;
+        gpsWalkCoords.textContent = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
+
+        if (forceCenter || state.gps.follow) {
+          state.lat = latitude;
+          state.lng = longitude;
+          if (state.zoom < 16) state.zoom = 17;
+          state.gps.centeredOnce = true;
+        }
+
+        if (
+          state.activeTool &&
+          state.inputMode === "gps" &&
+          state.gps.autoWalk
+        ) {
+          const currentPt = { lat: latitude, lng: longitude };
+          if (!state.gps.lastAutoPoint || haversineMeters(state.gps.lastAutoPoint, currentPt) >= 3) {
+            state.points.push(currentPt);
+            state.gps.lastAutoPoint = currentPt;
+          }
+        }
+
+        scheduleRender();
+      }
+
+      function findNearbyVertexIndex(sx, sy) {
+        for (let i = 0; i < state.points.length; i++) {
+          const sp = latLngToScreen(state.points[i].lat, state.points[i].lng);
+          if (Math.hypot(sp.x - sx, sp.y - sy) <= 20) {
+            return i;
+          }
+        }
+        return -1;
+      }
+
+      function findNearbyLandmarkOrRoad(sx, sy) {
+        if (!state.showPlacesAndRoads) return null;
+        for (const item of PLACES_AND_ROADS) {
+          const sp = latLngToScreen(item.lat, item.lng);
+          if (Math.hypot(sp.x - sx, sp.y - sy) <= 22) {
+            return item;
+          }
+        }
+        return null;
+      }
+
+      canvas.addEventListener("pointerdown", (e) => {
+        state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (state.activePointers.size === 2) {
+          const pts = Array.from(state.activePointers.values());
+          state.pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          state.pinchStartZoom = state.zoom;
+          state.panning = false;
+          state.draggingVertexIndex = null;
+          return;
+        }
+
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+
+        state.pointerDownPos = { x: sx, y: sy };
+
+        if (state.activeTool && state.inputMode === "tap") {
+          const vIdx = findNearbyVertexIndex(sx, sy);
+          if (vIdx !== -1) {
+            state.draggingVertexIndex = vIdx;
+            return;
+          }
+        }
+
+        state.panning = true;
+        state.panStartX = sx;
+        state.panStartY = sy;
+        state.panStartLat = state.lat;
+        state.panStartLng = state.lng;
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (state.activePointers.has(e.pointerId)) {
+          state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+
+        if (state.activePointers.size === 2 && state.pinchStartDist) {
+          const pts = Array.from(state.activePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const deltaZoom = Math.log2(dist / state.pinchStartDist);
+          state.zoom = Math.max(3, Math.min(19, state.pinchStartZoom + deltaZoom));
+          scheduleRender();
+          return;
+        }
+
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+
+        if (state.draggingVertexIndex !== null) {
+          const ll = screenToLatLng(sx, sy);
+          state.points[state.draggingVertexIndex] = { lat: ll.lat, lng: ll.lng };
+          scheduleRender();
+          return;
+        }
+
+        if (state.panning) {
+          state.gps.follow = false;
+          const dx = sx - state.panStartX;
+          const dy = sy - state.panStartY;
+          const startWorld = latLngToWorld(state.panStartLat, state.panStartLng, state.zoom);
+          const nextLL = worldToLatLng(startWorld.x - dx, startWorld.y - dy, state.zoom);
+          state.lat = nextLL.lat;
+          state.lng = nextLL.lng;
+          scheduleRender();
+        }
+      });
+
+      function handlePointerUp(e) {
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+
+        if (state.draggingVertexIndex !== null) {
+          state.draggingVertexIndex = null;
+          state.activePointers.delete(e.pointerId);
+          scheduleRender();
+          return;
+        }
+
+        const wasTap =
+          state.pointerDownPos &&
+          Math.hypot(sx - state.pointerDownPos.x, sy - state.pointerDownPos.y) < 8 &&
+          state.activePointers.size <= 1;
+
+        state.panning = false;
+        state.pointerDownPos = null;
+        state.activePointers.delete(e.pointerId);
+        if (state.activePointers.size < 2) {
+          state.pinchStartDist = null;
+        }
+
+        if (wasTap) {
+          const ll = screenToLatLng(sx, sy);
+          if (state.activeTool === "marker") {
+            const name = prompt("အမှတ်အသား အမည် ထည့်ပါ:", `Marker ${state.markers.length + 1}`);
+            if (name !== null) {
+              state.markers.push({
+                id: Date.now(),
+                name: name.trim() || `Marker ${state.markers.length + 1}`,
+                lat: ll.lat,
+                lng: ll.lng
+              });
+              showToast("Marker ထည့်သွင်းပြီးပါပြီ");
+              scheduleRender();
+            }
+          } else if ((state.activeTool === "field" || state.activeTool === "distance") && state.inputMode === "tap") {
+            state.points.push({ lat: ll.lat, lng: ll.lng });
+            scheduleRender();
+          } else if (!state.activeTool) {
+            const hit = findNearbyLandmarkOrRoad(sx, sy);
+            if (hit) {
+              showToast(`${hit.name} (${hit.kind})`);
+            }
+          }
+        }
+      }
+
+      canvas.addEventListener("pointerup", handlePointerUp);
+      canvas.addEventListener("pointercancel", handlePointerUp);
+
+      canvas.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+          const factor = e.deltaY < 0 ? 0.35 : -0.35;
+          state.zoom = Math.max(3, Math.min(19, state.zoom + factor));
+          scheduleRender();
+        },
+        { passive: false }
+      );
+
+      fabMainToggle.addEventListener("click", () => {
+        state.dockOpen = !state.dockOpen;
+        dockToolsRow.classList.toggle("open", state.dockOpen);
+        fabMainToggle.textContent = state.dockOpen ? "×" : "+";
+      });
+
+      document.querySelectorAll(".tool-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const tool = btn.dataset.tool;
+          if (tool === "import") {
+            openModal("import-modal");
+            return;
+          }
+
+          state.activeTool = tool;
+          state.points = [];
+          document.querySelectorAll(".tool-pill").forEach((p) => {
+            p.classList.toggle("active", p.dataset.tool === tool);
+          });
+
+          if (tool === "field" || tool === "distance") {
+            measurePanel.classList.add("active");
+            bottomLeftMeta.classList.add("dock-expanded");
+            showToast(tool === "field" ? "မြေကွက်ထောင့်များကို နှိပ်မှတ်ပါ" : "အကွာအဝေး အမှတ်များကို နှိပ်မှတ်ပါ");
+          } else if (tool === "marker") {
+            measurePanel.classList.remove("active");
+            bottomLeftMeta.classList.remove("dock-expanded");
+            showToast("Marker ချရန် မြေပုံပေါ် နှိပ်ပါ");
+          }
+          scheduleRender();
+        });
+      });
+
+      document.getElementById("mode-tap-btn").addEventListener("click", () => {
+        state.inputMode = "tap";
+        document.getElementById("mode-tap-btn").classList.add("active");
+        document.getElementById("mode-gps-btn").classList.remove("active");
+        gpsWalkBar.classList.remove("visible");
+      });
+
+      document.getElementById("mode-gps-btn").addEventListener("click", () => {
+        state.inputMode = "gps";
+        document.getElementById("mode-gps-btn").classList.add("active");
+        document.getElementById("mode-tap-btn").classList.remove("active");
+        gpsWalkBar.classList.add("visible");
+        startGpsTracking(true);
+      });
+
+      document.getElementById("btn-collapse-measure").addEventListener("click", () => {
+        state.panelCollapsed = !state.panelCollapsed;
+        measurePanelBody.classList.toggle("collapsed", state.panelCollapsed);
+        document.getElementById("btn-collapse-measure").textContent = state.panelCollapsed ? "▲" : "▼";
+      });
+
+      document.getElementById("chk-auto-walk").addEventListener("change", (e) => {
+        state.gps.autoWalk = e.target.checked;
+        if (state.gps.autoWalk && state.gps.lat !== null) {
+          const pt = { lat: state.gps.lat, lng: state.gps.lng };
+          state.points.push(pt);
+          state.gps.lastAutoPoint = pt;
+          scheduleRender();
+        }
+      });
+
+      document.getElementById("btn-capture-gps-point").addEventListener("click", () => {
+        if (state.gps.lat !== null && state.gps.lng !== null) {
+          state.points.push({ lat: state.gps.lat, lng: state.gps.lng });
+          showToast("လက်ရှိ GPS အမှတ် ထည့်ပြီးပါပြီ");
+          scheduleRender();
+        } else {
+          startGpsTracking(true);
+          showToast("GPS တည်နေရာ ရယူနေသည်...");
+        }
+      });
+
+      document.getElementById("btn-measure-undo").addEventListener("click", () => {
+        if (state.points.length > 0) {
+          state.points.pop();
+          scheduleRender();
+        }
+      });
+
+      document.getElementById("btn-measure-clear").addEventListener("click", () => {
+        state.points = [];
+        state.gps.lastAutoPoint = null;
+        scheduleRender();
+      });
+
+      document.getElementById("btn-measure-done").addEventListener("click", () => {
+        if (state.activeTool === "field" && state.points.length < 3) {
+          showToast("ဧရိယာ တွက်ရန် အနည်းဆုံး အမှတ် (၃) ခု လိုအပ်ပါသည်");
+          return;
+        }
+        if (state.activeTool === "distance" && state.points.length < 2) {
+          showToast("အကွာအဝေး တွက်ရန် အနည်းဆုံး အမှတ် (၂) ခု လိုအပ်ပါသည်");
+          return;
+        }
+
+        const defaultName =
+          state.activeTool === "field"
+            ? `မြေကွက် #${state.savedItems.length + 1}`
+            : `အကွာအဝေး #${state.savedItems.length + 1}`;
+        const title = prompt("အမည်ပေး၍ သိမ်းဆည်းပါ:", defaultName);
+        if (!title) return;
+
+        const sqM = state.activeTool === "field" ? computePolygonAreaSqMeters(state.points) : 0;
+        const distM = computePolylineMeters(state.activeTool === "field" ? [...state.points, state.points[0]] : state.points);
+
+        state.savedItems.unshift({
+          id: Date.now(),
+          type: state.activeTool,
+          name: title.trim(),
+          points: [...state.points],
+          areaSqM: sqM,
+          acres: sqM / 4046.8564224,
+          lengthM: distM,
+          createdAt: new Date().toLocaleString()
+        });
+        saveSavedItems();
+        renderSavedList();
+        showToast("သိမ်းဆည်းပြီးပါပြီ");
+      });
+
+      const layerOrder = ["satellite", "street", "parcel"];
+      const layerIcons = { satellite: "🛰️", street: "🗺️", parcel: "📐" };
+      const layerNames = { satellite: "Satellite", street: "Street", parcel: "Grid Parcel" };
+
+      function cycleLayer() {
+        const idx = layerOrder.indexOf(state.layer);
+        state.layer = layerOrder[(idx + 1) % layerOrder.length];
+        document.getElementById("btn-cycle-layer").textContent = layerIcons[state.layer];
+        document.getElementById("drawer-layer-state").textContent = layerNames[state.layer];
+        showToast(`မြေပုံ: ${layerNames[state.layer]}`);
+        scheduleRender();
+      }
+
+      document.getElementById("btn-cycle-layer").addEventListener("click", cycleLayer);
+      document.getElementById("drawer-cycle-layer").addEventListener("click", cycleLayer);
+
+      document.getElementById("btn-locate-gps").addEventListener("click", () => {
+        state.gps.follow = true;
+        startGpsTracking(true);
+      });
+
+      document.getElementById("btn-fit-bounds").addEventListener("click", () => {
+        if (state.points.length === 0) {
+          showToast("တိုင်းတာထားသော အမှတ် မရှိသေးပါ");
+          return;
+        }
+        const avgLat = state.points.reduce((s, p) => s + p.lat, 0) / state.points.length;
+        const avgLng = state.points.reduce((s, p) => s + p.lng, 0) / state.points.length;
+        state.lat = avgLat;
+        state.lng = avgLng;
+        state.zoom = 17;
+        scheduleRender();
+      });
+
+      function toggleGrid() {
+        state.showGrid = !state.showGrid;
+        document.getElementById("btn-toggle-grid").classList.toggle("active-blue", state.showGrid);
+        document.getElementById("drawer-grid-state").textContent = state.showGrid ? "ON" : "OFF";
+        if (!state.showGrid) dmsReadout.classList.remove("visible");
+        scheduleRender();
+      }
+
+      document.getElementById("btn-toggle-grid").addEventListener("click", toggleGrid);
+      document.getElementById("drawer-toggle-grid").addEventListener("click", toggleGrid);
+
+      function togglePlacesAndRoads() {
+        state.showPlacesAndRoads = !state.showPlacesAndRoads;
+        const btn = document.getElementById("btn-toggle-places-roads");
+        btn.classList.toggle("active-amber", state.showPlacesAndRoads);
+        document.getElementById("drawer-places-roads-state").textContent = state.showPlacesAndRoads ? "ON" : "OFF";
+        showToast(state.showPlacesAndRoads ? "အထင်ကရနေရာနှင့် လမ်းနာမည်များ: ON" : "အထင်ကရနေရာနှင့် လမ်းနာမည်များ: OFF");
+        scheduleRender();
+      }
+
+      document.getElementById("btn-toggle-places-roads").addEventListener("click", togglePlacesAndRoads);
+      document.getElementById("drawer-toggle-places-roads").addEventListener("click", togglePlacesAndRoads);
+
+      document.getElementById("btn-zoom-in").addEventListener("click", () => {
+        state.zoom = Math.min(19, state.zoom + 0.75);
+        scheduleRender();
+      });
+
+      document.getElementById("btn-zoom-out").addEventListener("click", () => {
+        state.zoom = Math.max(3, state.zoom - 0.75);
+        scheduleRender();
+      });
+
+      const backdrop = document.getElementById("backdrop");
+      const sideDrawer = document.getElementById("side-drawer");
+
+      function closeAllOverlays() {
+        sideDrawer.classList.remove("open");
+        document.querySelectorAll(".modal-card").forEach((m) => m.classList.remove("open"));
+        backdrop.classList.remove("open");
+      }
+
+      function openModal(id) {
+        closeAllOverlays();
+        document.getElementById(id).classList.add("open");
+        backdrop.classList.add("open");
+      }
+
+      backdrop.addEventListener("click", closeAllOverlays);
+      document.getElementById("btn-open-drawer").addEventListener("click", () => {
+        closeAllOverlays();
+        sideDrawer.classList.add("open");
+        backdrop.classList.add("open");
+      });
+      document.getElementById("btn-close-drawer").addEventListener("click", closeAllOverlays);
+
+      document.getElementById("btn-ai-assistant").addEventListener("click", () => openModal("ai-modal"));
+      document.getElementById("drawer-open-ai").addEventListener("click", () => openModal("ai-modal"));
+      document.getElementById("btn-close-ai").addEventListener("click", closeAllOverlays);
+
+      document.getElementById("btn-open-search").addEventListener("click", () => openModal("search-modal"));
+      document.getElementById("btn-close-search").addEventListener("click", closeAllOverlays);
+
+      document.getElementById("btn-open-saved").addEventListener("click", () => {
+        renderSavedList();
+        openModal("saved-modal");
+      });
+      document.getElementById("drawer-open-saved").addEventListener("click", () => {
+        renderSavedList();
+        openModal("saved-modal");
+      });
+      document.getElementById("btn-close-saved").addEventListener("click", closeAllOverlays);
+      document.getElementById("btn-close-import").addEventListener("click", closeAllOverlays);
+
+      document.getElementById("btn-run-search").addEventListener("click", () => {
+        const q = document.getElementById("search-query-input").value.trim();
+        const resultsEl = document.getElementById("search-results");
+        resultsEl.innerHTML = "";
+        if (!q) return;
+
+        const coordMatch = q.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+        if (coordMatch) {
+          const lat = parseFloat(coordMatch[1]);
+          const lng = parseFloat(coordMatch[2]);
+          if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+            state.gps.follow = false;
+            state.lat = lat;
+            state.lng = lng;
+            state.zoom = 17;
+            closeAllOverlays();
+            scheduleRender();
+            return;
+          }
+        }
+
+        const matches = PLACES_AND_ROADS.filter((item) => item.name.toLowerCase().includes(q.toLowerCase()));
+        if (matches.length === 0) {
+          resultsEl.innerHTML = `<div style="font-size:12px;color:#64748b;">ကိုက်ညီသော နေရာမတွေ့ပါ။ Lat,Lng ဖြင့် ရှာနိုင်ပါသည်။ (ဥပမာ - 21.9785, 96.1850)</div>`;
+          return;
+        }
+
+        matches.forEach((m) => {
+          const btn = document.createElement("button");
+          btn.className = "drawer-item";
+          btn.innerHTML = `<span>${m.name} (${m.kind})</span><span>သွားမည် →</span>`;
+          btn.addEventListener("click", () => {
+            state.gps.follow = false;
+            state.lat = m.lat;
+            state.lng = m.lng;
+            state.zoom = 17;
+            closeAllOverlays();
+            scheduleRender();
+          });
+          resultsEl.appendChild(btn);
+        });
+      });
+
+      document.getElementById("btn-apply-import").addEventListener("click", () => {
+        const raw = document.getElementById("import-text-input").value.trim();
+        if (!raw) return;
+
+        try {
+          if (raw.startsWith("{")) {
+            const gj = JSON.parse(raw);
+            const geom = gj.type === "Feature" ? gj.geometry : gj;
+            const coords =
+              geom.type === "Polygon"
+                ? geom.coordinates[0]
+                : geom.type === "LineString"
+                ? geom.coordinates
+                : [];
+            const pts = coords.map((c) => ({ lat: Number(c[1]), lng: Number(c[0]) })).filter((p) => !Number.isNaN(p.lat) && !Number.isNaN(p.lng));
+            if (pts.length > 0) {
+              state.gps.follow = false;
+              state.activeTool = geom.type === "Polygon" ? "field" : "distance";
+              state.points = pts;
+              state.lat = pts[0].lat;
+              state.lng = pts[0].lng;
+              measurePanel.classList.add("active");
+              bottomLeftMeta.classList.add("dock-expanded");
+              closeAllOverlays();
+              scheduleRender();
+              return;
+            }
+          }
+        } catch {}
+
+        const lines = raw.split(/
+?
+/);
+        const pts = [];
+        for (const line of lines) {
+          const m = line.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+          if (m) {
+            pts.push({ lat: parseFloat(m[1]), lng: parseFloat(m[2]) });
+          }
+        }
+
+        if (pts.length >= 2) {
+          state.gps.follow = false;
+          state.activeTool = pts.length >= 3 ? "field" : "distance";
+          state.points = pts;
+          state.lat = pts[0].lat;
+          state.lng = pts[0].lng;
+          measurePanel.classList.add("active");
+          bottomLeftMeta.classList.add("dock-expanded");
+          closeAllOverlays();
+          scheduleRender();
+          showToast(`အမှတ် ${pts.length} ခု ထည့်သွင်းပြီးပါပြီ`);
+        } else {
+          showToast("မှန်ကန်သော Lat,Lng အမှတ်များ ထည့်ပါ");
+        }
+      });
+
+      const aiChatLog = document.getElementById("ai-chat-log");
+      const aiInput = document.getElementById("ai-input");
+      const geminiKeyInput = document.getElementById("gemini-api-key-input");
+
+      const savedKey = localStorage.getItem(STORAGE_API_KEY) || "";
+      geminiKeyInput.value = savedKey;
+
+      document.getElementById("btn-save-api-key").addEventListener("click", () => {
+        localStorage.setItem(STORAGE_API_KEY, geminiKeyInput.value.trim());
+        showToast("API Key သိမ်းဆည်းပြီးပါပြီ");
+      });
+
+      function appendChat(role, text) {
+        const div = document.createElement("div");
+        div.className = `chat-msg ${role}`;
+        div.textContent = text;
+        aiChatLog.appendChild(div);
+        aiChatLog.scrollTop = aiChatLog.scrollHeight;
+      }
+
+      function buildLocalAiReply(promptText) {
+        const sqM = state.points.length >= 3 ? computePolygonAreaSqMeters(state.points) : 0;
+        const acres = sqM / 4046.8564224;
+        const sqFt = sqM * 10.7639104;
+        const perimM = state.points.length >= 2 ? computePolylineMeters(state.points.length >= 3 ? [...state.points, state.points[0]] : state.points) : 0;
+
+        const nearby = PLACES_AND_ROADS.map((p) => ({
+          ...p,
+          dist: haversineMeters({ lat: state.lat, lng: state.lng }, { lat: p.lat, lng: p.lng })
+        }))
+          .sort((a, b) => a.dist - b.dist)
+          .slice(0, 3)
+          .map((p) => `• ${p.name} (${p.kind}) - ${(p.dist / 1000).toFixed(2)} km`)
+          .join("
+");
+
+        if (promptText.includes("အနီးအနား") || promptText.includes("နေရာ") || promptText.includes("လမ်း")) {
+          return `လက်ရှိ ဗဟိုနေရာ (${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}) အနီးရှိ နေရာနှင့် လမ်းများ:
+${nearby}`;
+        }
+
+        if (promptText.includes("စိုက်ပျိုး") || promptText.includes("အကြံပြု")) {
+          if (acres > 0) {
+            const seedKg = Math.round(acres * 22);
+            return `မြေကွက် ${acres.toFixed(2)} ဧက အတွက် အကြံပြုချက်:
+• ဧရိယာ: ${sqM.toFixed(0)} m² (${sqFt.toFixed(0)} ft²)
+• ခန့်မှန်း မျိုးစေ့လိုအပ်ချက် (သာမန်သီးနှံ): ~${seedKg} kg
+• ရေသွင်း/ရေထုတ်လမ်းနှင့် လမ်းပန်းဆက်သွယ်ရေးကို နယ်နိမိတ်တစ်လျှောက် ထားရှိရန် အကြံပြုပါသည်။`;
+          }
+          return "မြေကွက် နယ်နိမိတ်အမှတ်များ (၃ မှတ်နှင့်အထက်) ကို Field tool ဖြင့် အရင်မှတ်သားပြီးမှ မေးမြန်းကြည့်ပါ။";
+        }
+
+        if (state.points.length >= 3) {
+          return `လက်ရှိ မြေကွက် တိုင်းတာမှု အကျဉ်းချုပ်:
+• ဧက (Acres): ${acres.toFixed(3)} ဧက
+• စတုရန်းမီတာ: ${sqM.toFixed(1)} m²
+• စတုရန်းပေ: ${sqFt.toFixed(0)} ft²
+• ဟက်တာ: ${(sqM / 10000).toFixed(3)} ha
+• ပတ်လည်အရှည်: ${perimM.toFixed(1)} m (အမှတ် ${state.points.length} ခု)`;
+        }
+
+        if (state.points.length >= 2) {
+          const distM = computePolylineMeters(state.points);
+          return `လက်ရှိ အကွာအဝေး:
+• မီတာ: ${distM.toFixed(1)} m
+• ပေ: ${(distM * 3.28084).toFixed(1)} ft
+• ကီလိုမီတာ: ${(distM / 1000).toFixed(3)} km`;
+        }
+
+        return `လက်ရှိ ဗဟိုတည်နေရာ: ${state.lat.toFixed(5)}°N, ${state.lng.toFixed(5)}°E
+Field သို့မဟုတ် Distance ဖြင့် မြေပုံပေါ်တွင် အမှတ်ချပြီး ထပ်မံမေးမြန်းနိုင်ပါသည်။`;
+      }
+
+      async function sendAiPrompt(text) {
+        const clean = text.trim();
+        if (!clean) return;
+        appendChat("user", clean);
+        aiInput.value = "";
+
+        const apiKey = localStorage.getItem(STORAGE_API_KEY) || "";
+        const localSummary = buildLocalAiReply(clean);
+
+        if (!apiKey || navigator.onLine === false) {
+          appendChat("ai", localSummary);
+          return;
+        }
+
+        appendChat("ai", "Gemini AI မှ အဖြေရယူနေသည်...");
+        const lastMsgEl = aiChatLog.lastElementChild;
+
+        try {
+          const resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [
+                  {
+                    parts: [
+                      {
+                        text: `You are a Burmese land surveying and agriculture assistant. Reply concisely in Burmese.
+Context:
+${localSummary}
+
+User Question: ${clean}`
+                      }
+                    ]
+                  }
+                ]
+              })
+            }
+          );
+          const data = await resp.json();
+          const replyText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          lastMsgEl.textContent = replyText ? `${replyText}
+
+---
+${localSummary}` : localSummary;
+        } catch {
+          lastMsgEl.textContent = localSummary;
+        }
+      }
+
+      document.getElementById("btn-ai-send").addEventListener("click", () => sendAiPrompt(aiInput.value));
+      aiInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") sendAiPrompt(aiInput.value);
+      });
+      document.querySelectorAll(".ai-quick").forEach((b) => {
+        b.addEventListener("click", () => sendAiPrompt(b.dataset.prompt));
+      });
+
+      function loadSavedItems() {
+        try {
+          const raw = localStorage.getItem(STORAGE_SAVED_KEY);
+          state.savedItems = raw ? JSON.parse(raw) : [];
+        } catch {
+          state.savedItems = [];
+        }
+        updateSavedBadge();
+      }
+
+      function saveSavedItems() {
+        try {
+          localStorage.setItem(STORAGE_SAVED_KEY, JSON.stringify(state.savedItems));
+        } catch {}
+        updateSavedBadge();
+      }
+
+      function updateSavedBadge() {
+        document.getElementById("drawer-saved-count").textContent = String(state.savedItems.length);
+      }
+
+      function renderSavedList() {
+        const container = document.getElementById("saved-list-body");
+        container.innerHTML = "";
+        if (state.savedItems.length === 0) {
+          container.innerHTML = `<div style="font-size:12.5px;color:#64748b;">သိမ်းဆည်းထားသော တိုင်းတာမှု မရှိသေးပါ။</div>`;
+          return;
+        }
+
+        state.savedItems.forEach((item) => {
+          const row = document.createElement("div");
+          row.className = "saved-row";
+
+          const detail =
+            item.type === "field"
+              ? `${item.acres.toFixed(3)} ဧက • ${item.areaSqM.toFixed(1)} m²`
+              : `${item.lengthM.toFixed(1)} m (${(item.lengthM * 3.28084).toFixed(1)} ft)`;
+
+          row.innerHTML = `
+            <div class="saved-row-title">${escapeHtml(item.name)}</div>
+            <div class="saved-row-meta">${detail} • ${escapeHtml(item.createdAt || "")}</div>
+            <div class="saved-row-actions">
+              <button class="secondary-btn btn-load-item">မြေပုံတွင် ကြည့်ရန်</button>
+              <button class="secondary-btn btn-del-item" style="color:#dc2626;">ဖျက်ရန်</button>
+            </div>
+          `;
+
+          row.querySelector(".btn-load-item").addEventListener("click", () => {
+            if (item.points && item.points.length > 0) {
+              state.gps.follow = false;
+              state.activeTool = item.type;
+              state.points = [...item.points];
+              state.lat = item.points[0].lat;
+              state.lng = item.points[0].lng;
+              state.zoom = 17;
+              measurePanel.classList.add("active");
+              bottomLeftMeta.classList.add("dock-expanded");
+              closeAllOverlays();
+              scheduleRender();
+            }
+          });
+
+          row.querySelector(".btn-del-item").addEventListener("click", () => {
+            state.savedItems = state.savedItems.filter((x) => x.id !== item.id);
+            saveSavedItems();
+            renderSavedList();
+          });
+
+          container.appendChild(row);
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      document.getElementById("drawer-clear-cache").addEventListener("click", async () => {
+        memoryTileCache.clear();
+        localStorage.removeItem(STORAGE_VIEW_KEY);
+        const db = await openTileDB();
+        if (db) {
+          try {
+            const tx = db.transaction(DB_STORE, "readwrite");
+            tx.objectStore(DB_STORE).clear();
+          } catch {}
+        }
+        state.lat = DEFAULT_VIEW.lat;
+        state.lng = DEFAULT_VIEW.lng;
+        state.zoom = DEFAULT_VIEW.zoom;
+        state.gps.centeredOnce = false;
+        closeAllOverlays();
+        showToast("Cache ရှင်းလင်းပြီးပါပြီ");
+        scheduleRender();
+      });
+
+      function saveViewState() {
+        try {
+          localStorage.setItem(
+            STORAGE_VIEW_KEY,
+            JSON.stringify({ lat: state.lat, lng: state.lng, zoom: state.zoom })
+          );
+        } catch {}
+      }
+
+      function loadViewState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_VIEW_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (typeof parsed.lat === "number" && typeof parsed.lng === "number" && typeof parsed.zoom === "number") {
+              state.lat = parsed.lat;
+              state.lng = parsed.lng;
+              state.zoom = parsed.zoom;
+            }
+          }
+        } catch {}
+      }
+
+      window.addEventListener("resize", scheduleRender);
+
+      // Boot Immediately + Auto-start GPS
+      loadViewState();
+      loadSavedItems();
+      openTileDB();
+      renderMap();
+      startGpsTracking(true);
+    })();
+  </script>
+</body>
+</html>
