@@ -33,6 +33,8 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
+      overscroll-behavior: none;
+      overscroll-behavior-y: contain;
       font-family: var(--font-my);
       background: #e2e8f0;
       color: var(--text-main);
@@ -46,6 +48,7 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      overscroll-behavior: none;
     }
 
     /* Top Header */
@@ -115,6 +118,7 @@
       overflow: hidden;
       background: #dce5d5;
       touch-action: none;
+      overscroll-behavior: none;
     }
 
     #map-canvas {
@@ -124,6 +128,8 @@
       height: 100%;
       display: block;
       z-index: 1;
+      touch-action: none;
+      overscroll-behavior: none;
     }
 
     /* Live Area / Distance Pill at Top of Map */
@@ -761,7 +767,7 @@
       <!-- Right Floating Controls -->
       <div id="right-controls">
         <button id="btn-cycle-layer" class="map-fab" title="မြေပုံအမျိုးအစား ပြောင်းရန်">🛰️</button>
-        <button id="btn-locate-gps" class="map-fab" title="လက်ရှိ GPS တည်နေရာ">◎</button>
+        <button id="btn-locate-gps" class="map-fab active-blue" title="လက်ရှိ GPS တည်နေရာ">◎</button>
         <button id="btn-fit-bounds" class="map-fab" title="တိုင်းတာထားသော နေရာသို့ ချိန်ညှိရန်">⤢</button>
         <button id="btn-toggle-grid" class="map-fab" title="Lat/Lng Grid မျဉ်းကွက်">⊞</button>
         <button id="btn-toggle-places-roads" class="map-fab active-amber" title="အထင်ကရနေရာများနှင့် လမ်းနာမည်များ">🏛️</button>
@@ -958,7 +964,8 @@
         savedItems: [],
         gps: {
           watching: false,
-          follow: false,
+          follow: true,
+          centeredOnce: false,
           autoWalk: false,
           lat: null,
           lng: null,
@@ -1010,6 +1017,19 @@
       const gpsWalkStatus = document.getElementById("gps-walk-status");
       const gpsWalkCoords = document.getElementById("gps-walk-coords");
       const bottomLeftMeta = document.getElementById("bottom-left-meta");
+
+      // Prevent touch pull-to-refresh at document level on touchmove
+      document.addEventListener(
+        "touchmove",
+        (e) => {
+          if (e.target === canvas || mapStage.contains(e.target)) {
+            if (e.touches.length >= 1) {
+              e.preventDefault();
+            }
+          }
+        },
+        { passive: false }
+      );
 
       // IndexedDB Tile Cache
       let dbPromise = null;
@@ -1162,7 +1182,6 @@
         return `${toDMS(lat, "N", "S")} ${toDMS(lng, "E", "W")}`;
       }
 
-      // Deterministic Seeded PRNG per Tile
       function mulberry32(seed) {
         return function () {
           let t = (seed += 0x6d2b79f5);
@@ -1172,7 +1191,6 @@
         };
       }
 
-      // Instant Procedural Field / Road / Parcel Tile Renderer (0ms, no "Map data not yet available")
       function drawProceduralTile(tCtx, z, x, y, mode) {
         const seed = ((z * 73856093) ^ (x * 19349663) ^ (y * 83492791)) >>> 0;
         const rand = mulberry32(seed);
@@ -1181,7 +1199,6 @@
           tCtx.fillStyle = "#5f7349";
           tCtx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
 
-          // Draw agricultural field parcels
           const rows = 4;
           const cols = 4;
           const cellW = TILE_SIZE / cols;
@@ -1202,14 +1219,12 @@
               );
               tCtx.fill();
 
-              // Parcel bund/border
               tCtx.strokeStyle = "rgba(218, 226, 185, 0.35)";
               tCtx.lineWidth = 1.2;
               tCtx.stroke();
             }
           }
 
-          // Subtle road / canal line
           tCtx.strokeStyle = "rgba(226, 214, 178, 0.52)";
           tCtx.lineWidth = 3;
           tCtx.beginPath();
@@ -1221,13 +1236,11 @@
           tCtx.fillStyle = "#f4f1ea";
           tCtx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
 
-          // Green blocks
           tCtx.fillStyle = "#dcead5";
           for (let i = 0; i < 5; i++) {
             tCtx.fillRect(14 + rand() * 180, 14 + rand() * 180, 42 + rand() * 35, 36 + rand() * 30);
           }
 
-          // Streets
           tCtx.strokeStyle = "#ffffff";
           tCtx.lineWidth = 5;
           tCtx.beginPath();
@@ -1241,7 +1254,6 @@
           tCtx.lineWidth = 1;
           tCtx.stroke();
         } else {
-          // Parcel grid mode
           tCtx.fillStyle = "#eef2f6";
           tCtx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
           tCtx.strokeStyle = "rgba(15, 23, 42, 0.14)";
@@ -1288,11 +1300,9 @@
           return memoryTileCache.get(key);
         }
 
-        // Immediate procedural tile so rendering is instant
         const fallbackCanvas = createProceduralTileCanvas(mode, z, wrappedX, y);
         memoryTileCache.set(key, fallbackCanvas);
 
-        // Check IndexedDB cache
         const cachedBlob = await getCachedTileBlob(key);
         if (cachedBlob) {
           try {
@@ -1300,9 +1310,7 @@
             memoryTileCache.set(key, bitmap);
             scheduleRender();
             return bitmap;
-          } catch {
-            // Fall through to network fetch
-          }
+          } catch {}
         }
 
         const url = getTileUrl(mode, z, wrappedX, y);
@@ -1327,9 +1335,7 @@
               const bitmap = await createImageBitmap(blob);
               memoryTileCache.set(key, bitmap);
               scheduleRender();
-            } catch {
-              // Keep fallback canvas
-            }
+            } catch {}
           })
           .catch(() => {
             clearTimeout(timer);
@@ -1341,7 +1347,6 @@
         return fallbackCanvas;
       }
 
-      // Render Loop
       let renderScheduled = false;
       function scheduleRender() {
         if (renderScheduled) return;
@@ -1371,7 +1376,6 @@
         ctx.fillRect(0, 0, viewW, viewH);
 
         const zInt = Math.max(2, Math.min(19, Math.round(state.zoom)));
-        const scaleAtZ = TILE_SIZE * Math.pow(2, zInt);
         const zoomScaleFactor = Math.pow(2, state.zoom - zInt);
 
         const centerWorldAtZ = latLngToWorld(state.lat, state.lng, zInt);
@@ -1391,7 +1395,8 @@
             const tileDrawY = (ty * TILE_SIZE - topLeftWorldY) * zoomScaleFactor;
             const tileDrawSize = TILE_SIZE * zoomScaleFactor + 0.6;
 
-            const tileImg = memoryTileCache.get(`${state.layer}_${zInt}_${(((tx % Math.pow(2, zInt)) + Math.pow(2, zInt)) % Math.pow(2, zInt))}_${ty}`);
+            const wrappedX = (((tx % Math.pow(2, zInt)) + Math.pow(2, zInt)) % Math.pow(2, zInt));
+            const tileImg = memoryTileCache.get(`${state.layer}_${zInt}_${wrappedX}_${ty}`);
             if (tileImg) {
               ctx.drawImage(tileImg, tileDrawX, tileDrawY, tileDrawSize, tileDrawSize);
             } else {
@@ -1402,25 +1407,20 @@
           }
         }
 
-        // Lat/Lng Grid Overlay
         if (state.showGrid) {
           drawLatLngGrid(ctx, viewW, viewH);
         }
 
-        // Places & Roads Unified Layer
         if (state.showPlacesAndRoads) {
           drawPlacesAndRoads(ctx, viewW, viewH);
         }
 
-        // Measurement Shapes (Field / Distance)
         if (state.points.length > 0) {
           drawMeasurementOverlay(ctx);
         }
 
-        // Saved Markers & Active Marker Tool Pins
         drawMarkersOverlay(ctx);
 
-        // Live GPS Location
         if (state.gps.lat !== null && state.gps.lng !== null) {
           drawGpsLocation(ctx);
         }
@@ -1544,7 +1544,6 @@
           c.stroke();
         }
 
-        // Segment lengths
         const edgeCount = isField && screenPts.length >= 3 ? screenPts.length : screenPts.length - 1;
         c.font = "700 11px sans-serif";
         c.textAlign = "center";
@@ -1568,7 +1567,6 @@
           c.fillText(label, midX, midY);
         }
 
-        // Corner nodes
         screenPts.forEach((sp, idx) => {
           c.beginPath();
           c.arc(sp.x, sp.y, 7, 0, Math.PI * 2);
@@ -1694,13 +1692,16 @@
         }
       }
 
-      // GPS Continuous Tracking
       let gpsWatchId = null;
 
-      function startGpsTracking(centerImmediately = false) {
+      function startGpsTracking(centerImmediately = true) {
         if (!("geolocation" in navigator)) {
           showToast("ဤစက်တွင် GPS မရရှိနိုင်ပါ");
           return;
+        }
+
+        if (centerImmediately) {
+          state.gps.follow = true;
         }
 
         const gpsBtn = document.getElementById("btn-locate-gps");
@@ -1708,21 +1709,26 @@
         gpsWalkStatus.textContent = "GPS တည်နေရာ ရှာဖွေနေသည်...";
 
         navigator.geolocation.getCurrentPosition(
-          (pos) => handleGpsPosition(pos, centerImmediately),
+          (pos) => {
+            const shouldCenter = centerImmediately || !state.gps.centeredOnce;
+            handleGpsPosition(pos, shouldCenter);
+          },
           () => {},
-          { enableHighAccuracy: true, timeout: 8000, maximumAge: 3000 }
+          { enableHighAccuracy: true, timeout: 8000, maximumAge: 2000 }
         );
 
         if (gpsWatchId === null) {
           gpsWatchId = navigator.geolocation.watchPosition(
-            (pos) => handleGpsPosition(pos, false),
+            (pos) => {
+              const shouldCenter = !state.gps.centeredOnce || state.gps.follow;
+              handleGpsPosition(pos, shouldCenter);
+            },
             (err) => {
               const msg =
                 err.code === 1
                   ? "GPS ခွင့်ပြုချက် ပိတ်ထားပါသည်"
                   : "GPS အချက်ပြမှု ရှာမတွေ့သေးပါ";
               gpsWalkStatus.textContent = msg;
-              showToast(msg);
             },
             { enableHighAccuracy: true, timeout: 12000, maximumAge: 1000 }
           );
@@ -1744,6 +1750,7 @@
           state.lat = latitude;
           state.lng = longitude;
           if (state.zoom < 16) state.zoom = 17;
+          state.gps.centeredOnce = true;
         }
 
         if (
@@ -1761,7 +1768,6 @@
         scheduleRender();
       }
 
-      // Pointer / Touch / Wheel Interactions on Canvas
       function findNearbyVertexIndex(sx, sy) {
         for (let i = 0; i < state.points.length; i++) {
           const sp = latLngToScreen(state.points[i].lat, state.points[i].lng);
@@ -1917,7 +1923,6 @@
         { passive: false }
       );
 
-      // Tool & Dock Controls
       fabMainToggle.addEventListener("click", () => {
         state.dockOpen = !state.dockOpen;
         dockToolsRow.classList.toggle("open", state.dockOpen);
@@ -2041,7 +2046,6 @@
         showToast("သိမ်းဆည်းပြီးပါပြီ");
       });
 
-      // Right Toolbar Buttons
       const layerOrder = ["satellite", "street", "parcel"];
       const layerIcons = { satellite: "🛰️", street: "🗺️", parcel: "📐" };
       const layerNames = { satellite: "Satellite", street: "Street", parcel: "Grid Parcel" };
@@ -2087,7 +2091,6 @@
       document.getElementById("btn-toggle-grid").addEventListener("click", toggleGrid);
       document.getElementById("drawer-toggle-grid").addEventListener("click", toggleGrid);
 
-      // Single Unified Toggle for Places & Roads
       function togglePlacesAndRoads() {
         state.showPlacesAndRoads = !state.showPlacesAndRoads;
         const btn = document.getElementById("btn-toggle-places-roads");
@@ -2110,7 +2113,6 @@
         scheduleRender();
       });
 
-      // Modals & Drawer Helpers
       const backdrop = document.getElementById("backdrop");
       const sideDrawer = document.getElementById("side-drawer");
 
@@ -2152,7 +2154,6 @@
       document.getElementById("btn-close-saved").addEventListener("click", closeAllOverlays);
       document.getElementById("btn-close-import").addEventListener("click", closeAllOverlays);
 
-      // Search Logic
       document.getElementById("btn-run-search").addEventListener("click", () => {
         const q = document.getElementById("search-query-input").value.trim();
         const resultsEl = document.getElementById("search-results");
@@ -2164,6 +2165,7 @@
           const lat = parseFloat(coordMatch[1]);
           const lng = parseFloat(coordMatch[2]);
           if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+            state.gps.follow = false;
             state.lat = lat;
             state.lng = lng;
             state.zoom = 17;
@@ -2184,6 +2186,7 @@
           btn.className = "drawer-item";
           btn.innerHTML = `<span>${m.name} (${m.kind})</span><span>သွားမည် →</span>`;
           btn.addEventListener("click", () => {
+            state.gps.follow = false;
             state.lat = m.lat;
             state.lng = m.lng;
             state.zoom = 17;
@@ -2194,7 +2197,6 @@
         });
       });
 
-      // Import Logic
       document.getElementById("btn-apply-import").addEventListener("click", () => {
         const raw = document.getElementById("import-text-input").value.trim();
         if (!raw) return;
@@ -2211,6 +2213,7 @@
                 : [];
             const pts = coords.map((c) => ({ lat: Number(c[1]), lng: Number(c[0]) })).filter((p) => !Number.isNaN(p.lat) && !Number.isNaN(p.lng));
             if (pts.length > 0) {
+              state.gps.follow = false;
               state.activeTool = geom.type === "Polygon" ? "field" : "distance";
               state.points = pts;
               state.lat = pts[0].lat;
@@ -2222,11 +2225,10 @@
               return;
             }
           }
-        } catch {
-          // Fallback to line parsing
-        }
+        } catch {}
 
-        const lines = raw.split(/\r?\n/);
+        const lines = raw.split(/?
+/);
         const pts = [];
         for (const line of lines) {
           const m = line.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
@@ -2236,6 +2238,7 @@
         }
 
         if (pts.length >= 2) {
+          state.gps.follow = false;
           state.activeTool = pts.length >= 3 ? "field" : "distance";
           state.points = pts;
           state.lat = pts[0].lat;
@@ -2250,7 +2253,6 @@
         }
       });
 
-      // AI Assistant Logic (Offline Built-in + Optional Gemini API)
       const aiChatLog = document.getElementById("ai-chat-log");
       const aiInput = document.getElementById("ai-input");
       const geminiKeyInput = document.getElementById("gemini-api-key-input");
@@ -2284,30 +2286,44 @@
           .sort((a, b) => a.dist - b.dist)
           .slice(0, 3)
           .map((p) => `• ${p.name} (${p.kind}) - ${(p.dist / 1000).toFixed(2)} km`)
-          .join("\n");
+          .join("
+");
 
         if (promptText.includes("အနီးအနား") || promptText.includes("နေရာ") || promptText.includes("လမ်း")) {
-          return `လက်ရှိ ဗဟိုနေရာ (${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}) အနီးရှိ နေရာနှင့် လမ်းများ:\n${nearby}`;
+          return `လက်ရှိ ဗဟိုနေရာ (${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}) အနီးရှိ နေရာနှင့် လမ်းများ:
+${nearby}`;
         }
 
         if (promptText.includes("စိုက်ပျိုး") || promptText.includes("အကြံပြု")) {
           if (acres > 0) {
             const seedKg = Math.round(acres * 22);
-            return `မြေကွက် ${acres.toFixed(2)} ဧက အတွက် အကြံပြုချက်:\n• ဧရိယာ: ${sqM.toFixed(0)} m² (${sqFt.toFixed(0)} ft²)\n• ခန့်မှန်း မျိုးစေ့လိုအပ်ချက် (သာမန်သီးနှံ): ~${seedKg} kg\n• ရေသွင်း/ရေထုတ်လမ်းနှင့် လမ်းပန်းဆက်သွယ်ရေးကို နယ်နိမိတ်တစ်လျှောက် ထားရှိရန် အကြံပြုပါသည်။`;
+            return `မြေကွက် ${acres.toFixed(2)} ဧက အတွက် အကြံပြုချက်:
+• ဧရိယာ: ${sqM.toFixed(0)} m² (${sqFt.toFixed(0)} ft²)
+• ခန့်မှန်း မျိုးစေ့လိုအပ်ချက် (သာမန်သီးနှံ): ~${seedKg} kg
+• ရေသွင်း/ရေထုတ်လမ်းနှင့် လမ်းပန်းဆက်သွယ်ရေးကို နယ်နိမိတ်တစ်လျှောက် ထားရှိရန် အကြံပြုပါသည်။`;
           }
           return "မြေကွက် နယ်နိမိတ်အမှတ်များ (၃ မှတ်နှင့်အထက်) ကို Field tool ဖြင့် အရင်မှတ်သားပြီးမှ မေးမြန်းကြည့်ပါ။";
         }
 
         if (state.points.length >= 3) {
-          return `လက်ရှိ မြေကွက် တိုင်းတာမှု အကျဉ်းချုပ်:\n• ဧက (Acres): ${acres.toFixed(3)} ဧက\n• စတုရန်းမီတာ: ${sqM.toFixed(1)} m²\n• စတုရန်းပေ: ${sqFt.toFixed(0)} ft²\n• ဟက်တာ: ${(sqM / 10000).toFixed(3)} ha\n• ပတ်လည်အရှည်: ${perimM.toFixed(1)} m (အမှတ် ${state.points.length} ခု)`;
+          return `လက်ရှိ မြေကွက် တိုင်းတာမှု အကျဉ်းချုပ်:
+• ဧက (Acres): ${acres.toFixed(3)} ဧက
+• စတုရန်းမီတာ: ${sqM.toFixed(1)} m²
+• စတုရန်းပေ: ${sqFt.toFixed(0)} ft²
+• ဟက်တာ: ${(sqM / 10000).toFixed(3)} ha
+• ပတ်လည်အရှည်: ${perimM.toFixed(1)} m (အမှတ် ${state.points.length} ခု)`;
         }
 
         if (state.points.length >= 2) {
           const distM = computePolylineMeters(state.points);
-          return `လက်ရှိ အကွာအဝေး:\n• မီတာ: ${distM.toFixed(1)} m\n• ပေ: ${(distM * 3.28084).toFixed(1)} ft\n• ကီလိုမီတာ: ${(distM / 1000).toFixed(3)} km`;
+          return `လက်ရှိ အကွာအဝေး:
+• မီတာ: ${distM.toFixed(1)} m
+• ပေ: ${(distM * 3.28084).toFixed(1)} ft
+• ကီလိုမီတာ: ${(distM / 1000).toFixed(3)} km`;
         }
 
-        return `လက်ရှိ ဗဟိုတည်နေရာ: ${state.lat.toFixed(5)}°N, ${state.lng.toFixed(5)}°E\nField သို့မဟုတ် Distance ဖြင့် မြေပုံပေါ်တွင် အမှတ်ချပြီး ထပ်မံမေးမြန်းနိုင်ပါသည်။`;
+        return `လက်ရှိ ဗဟိုတည်နေရာ: ${state.lat.toFixed(5)}°N, ${state.lng.toFixed(5)}°E
+Field သို့မဟုတ် Distance ဖြင့် မြေပုံပေါ်တွင် အမှတ်ချပြီး ထပ်မံမေးမြန်းနိုင်ပါသည်။`;
       }
 
       async function sendAiPrompt(text) {
@@ -2338,7 +2354,11 @@
                   {
                     parts: [
                       {
-                        text: `You are a Burmese land surveying and agriculture assistant. Reply concisely in Burmese.\nContext:\n${localSummary}\n\nUser Question: ${clean}`
+                        text: `You are a Burmese land surveying and agriculture assistant. Reply concisely in Burmese.
+Context:
+${localSummary}
+
+User Question: ${clean}`
                       }
                     ]
                   }
@@ -2348,7 +2368,10 @@
           );
           const data = await resp.json();
           const replyText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-          lastMsgEl.textContent = replyText ? `${replyText}\n\n---\n${localSummary}` : localSummary;
+          lastMsgEl.textContent = replyText ? `${replyText}
+
+---
+${localSummary}` : localSummary;
         } catch {
           lastMsgEl.textContent = localSummary;
         }
@@ -2362,7 +2385,6 @@
         b.addEventListener("click", () => sendAiPrompt(b.dataset.prompt));
       });
 
-      // Saved Items Storage
       function loadSavedItems() {
         try {
           const raw = localStorage.getItem(STORAGE_SAVED_KEY);
@@ -2376,9 +2398,7 @@
       function saveSavedItems() {
         try {
           localStorage.setItem(STORAGE_SAVED_KEY, JSON.stringify(state.savedItems));
-        } catch {
-          // Ignore storage quota issues
-        }
+        } catch {}
         updateSavedBadge();
       }
 
@@ -2414,6 +2434,7 @@
 
           row.querySelector(".btn-load-item").addEventListener("click", () => {
             if (item.points && item.points.length > 0) {
+              state.gps.follow = false;
               state.activeTool = item.type;
               state.points = [...item.points];
               state.lat = item.points[0].lat;
@@ -2457,6 +2478,7 @@
         state.lat = DEFAULT_VIEW.lat;
         state.lng = DEFAULT_VIEW.lng;
         state.zoom = DEFAULT_VIEW.zoom;
+        state.gps.centeredOnce = false;
         closeAllOverlays();
         showToast("Cache ရှင်းလင်းပြီးပါပြီ");
         scheduleRender();
@@ -2487,13 +2509,13 @@
 
       window.addEventListener("resize", scheduleRender);
 
-      // Boot Immediately
+      // Boot Immediately + Auto-start GPS
       loadViewState();
       loadSavedItems();
       openTileDB();
       renderMap();
+      startGpsTracking(true);
     })();
   </script>
 </body>
 </html>
-
